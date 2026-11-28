@@ -3,6 +3,9 @@
 
 # Backend (Maven)
 backend/target/
+api-gateway/target/
+treinamento-service/target/
+agente-service/target/
 backend/.mvn/wrapper/maven-wrapper.jar
 
 # Frontend (Node/Vite)
