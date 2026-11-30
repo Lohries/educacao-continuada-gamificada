@@ -1,0 +1,58 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      # CORS centralizado no gateway; o Dedupe evita cabecalho duplicado
+      # quando o servico de destino tambem responde com CORS.
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods: [GET, POST, PUT, DELETE, OPTIONS]
+            allowedHeaders: "*"
+            exposedHeaders: [X-Request-Id]
+      httpclient:
+        connect-timeout: 1000
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+      routes:
+        # Core (monolito modular): cadastro, cursos, matriculas, ranking, gamificacao
+        - id: core
+          uri: ${CORE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/usuarios/**,/api/cursos/**,/api/matriculas/**,/api/ranking/**,/api/notificacoes/**,/api/recomendacoes/**,/api/assistente/**,/api/eventos-aprendizagem/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: core
+                fallbackUri: forward:/fallback/core
+
+resilience4j:
+  timelimiter:
+    configs:
+      # servicos de negocio respondem em milissegundos; 4 s ja e falha
+      default:
+        timeout-duration: 4s
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway,prometheus
+  endpoint:
+    gateway:
+      access: read_only
+  metrics:
+    tags:
+      application: ${spring.application.name}

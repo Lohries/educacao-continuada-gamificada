@@ -45,13 +45,49 @@ services:
       DB_PASSWORD: gamificacao
       IA_URL: http://ia-service:8000
     ports:
-      - "8080:8080"
+      # AF: o Core fica atras do API Gateway; 8081 no host so para depuracao/Swagger
+      - "8081:8080"
     depends_on:
       postgres:
         condition: service_healthy
       # service_started, nao service_healthy: o Core sobe e opera mesmo com a IA fora (ADR-003)
       ia-service:
         condition: service_started
+
+  # AF (ADR-007): ponto unico de entrada do front-end
+  api-gateway:
+    build:
+      context: ./api-gateway
+    container_name: gamificacao-api-gateway
+    restart: unless-stopped
+    environment:
+      CORE_URL: http://backend:8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      - backend
+
+  # AF (ADR-008): broker das comunicacoes assincronas entre os servicos
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: gamificacao-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: gamificacao
+      RABBITMQ_DEFAULT_PASS: gamificacao
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    # checagem por porta TCP: o rabbitmq-diagnostics roda como root e pode criar o
+    # .erlang.cookie com dono errado na primeira subida, derrubando o broker
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 5672"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
 
   ia-service:
     build:
@@ -125,8 +161,9 @@ services:
     ports:
       - "5173:5173"
     depends_on:
-      - backend
+      - api-gateway
 
 volumes:
   pgdata:
   mosquitto-data:
+  rabbitmq-data:
